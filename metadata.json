@@ -1,0 +1,5 @@
+{
+  "name": "ColorCraft AI",
+  "description": "Generate custom, printable coloring book pages instantly using Gemini AI. Enter a theme, pick a style, and create unique artwork.",
+  "requestFramePermissions": []
+}

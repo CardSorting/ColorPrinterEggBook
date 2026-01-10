@@ -6,7 +6,9 @@ import JsonExportModal from './components/JsonExportModal';
 import JsonImportModal from './components/JsonImportModal';
 import { generateColoringPage } from './services/geminiService';
 import { GeneratedImage, ArtStyle } from './types';
-import { Info, FileJson } from 'lucide-react';
+import { FileJson, Play, Pause, XCircle, Loader2 } from 'lucide-react';
+
+const BATCH_DELAY_MS = 2500; // Increased delay for better buffer safety
 
 const App: React.FC = () => {
   const [images, setImages] = useState<GeneratedImage[]>([]);
@@ -15,8 +17,13 @@ const App: React.FC = () => {
   const [isJsonModalOpen, setIsJsonModalOpen] = useState(false);
   const [isImportModalOpen, setIsImportModalOpen] = useState(false);
   
-  // Use a ref to track if a batch generation is currently in progress to prevent overlaps
+  // Queue Control
+  const [isQueuePaused, setIsQueuePaused] = useState(false);
   const isBatchProcessing = useRef(false);
+
+  // Stats for the queue
+  const pendingCount = images.filter(img => img.status === 'pending').length;
+  const isProcessingBatch = pendingCount > 0 || images.some(img => img.status === 'generating');
 
   // Load from local storage on mount
   useEffect(() => {
@@ -35,26 +42,34 @@ const App: React.FC = () => {
     localStorage.setItem('colorcraft_images', JSON.stringify(images));
   }, [images]);
 
-  // Batch Processing Effect
+  // Robust Batch Processing Queue
   useEffect(() => {
+    let isMounted = true;
+
     const processQueue = async () => {
-      if (isBatchProcessing.current) return;
+      // 1. Safety Checks
+      if (isBatchProcessing.current || isQueuePaused) return;
 
       const pendingIndex = images.findIndex(img => img.status === 'pending');
-      
-      if (pendingIndex === -1) return; // Nothing to process
+      if (pendingIndex === -1) return; // Nothing to do
 
+      // 2. Lock
       isBatchProcessing.current = true;
       const itemToProcess = images[pendingIndex];
 
-      // Update status to generating
+      // 3. Mark as Generating
       setImages(prev => prev.map((img, idx) => 
         idx === pendingIndex ? { ...img, status: 'generating' } : img
       ));
 
       try {
-        // Map string style from JSON to Enum if needed, or cast if it matches
-        // The service expects ArtStyle enum values, but let's be robust
+        // 4. Buffer Delay
+        // We assume the user might want to see the "Generating" state for a moment,
+        // and we need to space out API calls.
+        if (isMounted) await new Promise(resolve => setTimeout(resolve, BATCH_DELAY_MS));
+        if (!isMounted) return;
+
+        // 5. Generate
         let styleToUse = ArtStyle.SIMPLE;
         const normalizedStyle = itemToProcess.style.toLowerCase();
         
@@ -64,22 +79,32 @@ const App: React.FC = () => {
         
         const url = await generateColoringPage(itemToProcess.prompt, styleToUse);
 
-        setImages(prev => prev.map(img => 
-          img.id === itemToProcess.id ? { ...img, url, status: 'success' } : img
-        ));
+        // 6. Success Update
+        if (isMounted) {
+          setImages(prev => prev.map(img => 
+            img.id === itemToProcess.id ? { ...img, url, status: 'success' } : img
+          ));
+        }
       } catch (err: any) {
         console.error("Batch processing error", err);
-        setImages(prev => prev.map(img => 
-          img.id === itemToProcess.id ? { ...img, status: 'error', errorMessage: err.message } : img
-        ));
+        if (isMounted) {
+          setImages(prev => prev.map(img => 
+            img.id === itemToProcess.id ? { ...img, status: 'error', errorMessage: err.message } : img
+          ));
+        }
       } finally {
+        // 7. Release Lock
+        // We release the lock immediately. The state update (Success/Error) will trigger this effect again.
         isBatchProcessing.current = false;
-        // The effect will run again because `images` changed, triggering the next item
       }
     };
 
     processQueue();
-  }, [images]);
+
+    return () => {
+      isMounted = false;
+    };
+  }, [images, isQueuePaused]); // Re-run when images change or pause state toggles
 
   const handleGenerate = async (theme: string, style: ArtStyle) => {
     setIsGenerating(true);
@@ -106,8 +131,8 @@ const App: React.FC = () => {
   };
 
   const handleDelete = (id: string) => {
-    // If it's pending/error/generating, just delete without confirm
     const img = images.find(i => i.id === id);
+    // Allow deleting pending/error items without confirmation
     if (img && (img.status === 'pending' || img.status === 'error')) {
       setImages((prev) => prev.filter((i) => i.id !== id));
       return;
@@ -118,18 +143,67 @@ const App: React.FC = () => {
     }
   };
 
+  const handleClearQueue = () => {
+    if (window.confirm("Remove all pending items from the queue?")) {
+      setImages(prev => prev.filter(img => img.status !== 'pending'));
+    }
+  };
+
   const handleImport = (importedImages: GeneratedImage[]) => {
-    // Merge imported images at the top, avoiding duplicates by ID
     setImages((prev) => {
       const existingIds = new Set(prev.map(img => img.id));
       const uniqueImported = importedImages.filter(img => !existingIds.has(img.id));
       return [...uniqueImported, ...prev];
     });
+    // Auto-resume if paused when new items added? Optional. Keeping current state is safer.
+    setIsQueuePaused(false);
   };
 
   return (
-    <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-900">
+    <div className="min-h-screen bg-slate-50 flex flex-col font-sans text-slate-900 pb-20">
       <Header onImportClick={() => setIsImportModalOpen(true)} />
+
+      {/* Queue Control Bar (Sticky) */}
+      {isProcessingBatch && (
+        <div className="bg-indigo-900 text-white sticky top-16 z-40 shadow-md animate-in slide-in-from-top-2">
+          <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
+             <div className="flex items-center gap-3">
+               {isQueuePaused ? (
+                 <Pause className="w-5 h-5 text-amber-300" />
+               ) : (
+                 <Loader2 className="w-5 h-5 animate-spin text-indigo-300" />
+               )}
+               <div>
+                 <p className="text-sm font-semibold">
+                   {isQueuePaused ? "Batch Processing Paused" : "Processing Queue..."}
+                 </p>
+                 <p className="text-xs text-indigo-200">
+                   {pendingCount} item{pendingCount !== 1 ? 's' : ''} remaining
+                 </p>
+               </div>
+             </div>
+
+             <div className="flex items-center gap-2">
+               <button 
+                 onClick={() => setIsQueuePaused(!isQueuePaused)}
+                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-800 hover:bg-indigo-700 text-xs font-medium transition-colors"
+               >
+                 {isQueuePaused ? (
+                   <> <Play className="w-3.5 h-3.5" /> Resume </>
+                 ) : (
+                   <> <Pause className="w-3.5 h-3.5" /> Pause </>
+                 )}
+               </button>
+               <button 
+                 onClick={handleClearQueue}
+                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-800 hover:bg-red-900/50 text-xs font-medium transition-colors text-indigo-100 hover:text-white"
+               >
+                 <XCircle className="w-3.5 h-3.5" /> Clear Queue
+               </button>
+             </div>
+          </div>
+        </div>
+      )}
 
       <main className="flex-grow w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         

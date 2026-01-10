@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
-import { X, Copy, Check, FileJson } from 'lucide-react';
+import { X, FileText, Download, Loader2 } from 'lucide-react';
 import { GeneratedImage } from '../types';
+import { Document, Packer, Paragraph, TextRun, ImageRun, PageBreak, AlignmentType } from 'docx';
 
 interface JsonExportModalProps {
   isOpen: boolean;
@@ -9,43 +10,127 @@ interface JsonExportModalProps {
 }
 
 const JsonExportModal: React.FC<JsonExportModalProps> = ({ isOpen, onClose, images }) => {
-  const [copied, setCopied] = useState(false);
+  const [isGeneratingDoc, setIsGeneratingDoc] = useState(false);
 
   if (!isOpen) return null;
 
-  // Construct the PDF assembly compatible JSON structure
-  const exportData = {
-    metadata: {
-      title: "My Coloring Book",
-      author: "ColorCraft AI User",
-      generatedAt: new Date().toISOString(),
-      totalPages: images.length,
-      tool: "ColorCraft AI"
-    },
-    settings: {
-      pageSize: "A4",
-      orientation: "portrait",
-      margin: "0.5in"
-    },
-    pages: images.map((img, index) => ({
-      pageNumber: index + 1,
-      id: img.id,
-      prompt: img.prompt,
-      style: img.style,
-      createdTimestamp: img.createdAt,
-      imageData: img.url // Full Base64 string for embedding
-    }))
-  };
+  const validImages = images.filter(img => img.status === 'success' && img.url);
 
-  const jsonString = JSON.stringify(exportData, null, 2);
-
-  const handleCopy = async () => {
+  // --- DOCX Logic ---
+  const handleDownloadDocx = async () => {
+    setIsGeneratingDoc(true);
     try {
-      await navigator.clipboard.writeText(jsonString);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
-    } catch (err) {
-      console.error('Failed to copy text: ', err);
+      const children: any[] = [];
+
+      // 1. Title Page
+      children.push(
+        new Paragraph({
+          children: [
+            new TextRun({
+              text: "My Coloring Book",
+              bold: true,
+              size: 72, // 36pt
+              font: "Arial",
+            }),
+          ],
+          alignment: AlignmentType.CENTER,
+          spacing: { before: 4000, after: 400 },
+        }),
+        new Paragraph({
+          children: [
+            new TextRun({
+              text: `Created with ColorCraft AI`,
+              size: 32,
+              font: "Arial",
+              color: "666666"
+            }),
+          ],
+          alignment: AlignmentType.CENTER,
+          spacing: { after: 200 },
+        }),
+        new Paragraph({
+          children: [
+            new TextRun({
+              text: new Date().toLocaleDateString(),
+              size: 24,
+              font: "Arial",
+              color: "999999"
+            }),
+          ],
+          alignment: AlignmentType.CENTER,
+        }),
+        new Paragraph({
+          children: [new PageBreak()],
+        })
+      );
+
+      // 2. Image Pages
+      for (const img of validImages) {
+        if (img.url) {
+          // Convert Base64 Data URL to ArrayBuffer
+          const response = await fetch(img.url);
+          const blob = await response.blob();
+          const buffer = await blob.arrayBuffer();
+
+          children.push(
+            new Paragraph({
+              children: [
+                new ImageRun({
+                  data: buffer,
+                  transformation: {
+                    width: 500, // Approx width of A4 minus margins
+                    height: 600, // Maintain aspect ratio roughly
+                  },
+                }),
+              ],
+              alignment: AlignmentType.CENTER,
+              spacing: { before: 400, after: 400 },
+            }),
+            new Paragraph({
+              children: [
+                new TextRun({
+                  text: img.prompt,
+                  size: 20,
+                  color: "999999",
+                  italics: true,
+                  font: "Arial"
+                })
+              ],
+              alignment: AlignmentType.CENTER,
+            }),
+            new Paragraph({
+              children: [new PageBreak()],
+            })
+          );
+        }
+      }
+
+      const doc = new Document({
+        sections: [
+          {
+            properties: {},
+            children: children,
+          },
+        ],
+      });
+
+      const blob = await Packer.toBlob(doc);
+      
+      // Trigger Download
+      const url = window.URL.createObjectURL(blob);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = "My-Coloring-Book.docx";
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      window.URL.revokeObjectURL(url);
+      
+    } catch (e) {
+      console.error("Failed to generate DOCX", e);
+      alert("Failed to generate document. Please try again.");
+    } finally {
+      setIsGeneratingDoc(false);
     }
   };
 
@@ -58,18 +143,13 @@ const JsonExportModal: React.FC<JsonExportModalProps> = ({ isOpen, onClose, imag
       />
 
       {/* Modal Content */}
-      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
+      <div className="relative bg-white rounded-2xl shadow-2xl w-full max-w-lg flex flex-col overflow-hidden animate-in fade-in zoom-in-95 duration-200">
         
         {/* Header */}
         <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between bg-slate-50">
-          <div className="flex items-center gap-3">
-            <div className="bg-indigo-100 p-2 rounded-lg">
-              <FileJson className="w-5 h-5 text-indigo-600" />
-            </div>
-            <div>
-              <h3 className="font-bold text-slate-800">Export Book JSON</h3>
-              <p className="text-xs text-slate-500">Template for PDF assembly & multi-page output</p>
-            </div>
+          <div>
+            <h3 className="font-bold text-slate-800 text-lg">Export Coloring Book</h3>
+            <p className="text-xs text-slate-500">Download your pages as a printable document</p>
           </div>
           <button 
             onClick={onClose}
@@ -80,36 +160,18 @@ const JsonExportModal: React.FC<JsonExportModalProps> = ({ isOpen, onClose, imag
         </div>
 
         {/* Body */}
-        <div className="p-6 flex-grow overflow-hidden flex flex-col gap-4">
-          <div className="bg-amber-50 border border-amber-200 rounded-lg p-4 text-sm text-amber-800">
-            <p className="font-semibold">Ready for assembly</p>
-            <p className="opacity-90 mt-1">
-              This JSON object contains all your generated images (Base64 encoded) and metadata. 
-              You can feed this into a PDF generation script or store it to re-create this collection later.
-            </p>
+        <div className="p-6 flex-grow flex flex-col items-center justify-center text-center space-y-6">
+          <div className="w-20 h-20 bg-blue-50 text-blue-600 rounded-full flex items-center justify-center">
+            <FileText className="w-10 h-10" />
           </div>
-
-          <div className="relative flex-grow border border-slate-200 rounded-xl bg-slate-50 overflow-hidden group">
-            <textarea
-              readOnly
-              value={jsonString}
-              className="w-full h-full p-4 font-mono text-xs text-slate-600 resize-none outline-none focus:ring-2 focus:ring-inset focus:ring-indigo-500/50 bg-transparent"
-              spellCheck={false}
-            />
-            
-            {/* Floating Copy Button (Desktop) */}
-            <div className="absolute top-2 right-2 hidden sm:block">
-              <button
-                onClick={handleCopy}
-                className={`flex items-center gap-2 px-3 py-1.5 rounded-lg text-xs font-medium shadow-sm transition-all
-                  ${copied 
-                    ? 'bg-green-50 text-green-700 border border-green-200' 
-                    : 'bg-white text-slate-700 border border-slate-200 hover:bg-slate-50 hover:text-indigo-600'
-                  }`}
-              >
-                {copied ? <Check className="w-3.5 h-3.5" /> : <Copy className="w-3.5 h-3.5" />}
-                {copied ? 'Copied!' : 'Copy JSON'}
-              </button>
+          <div className="max-w-sm">
+            <h4 className="text-lg font-semibold text-slate-800 mb-2">Printable Word Document</h4>
+            <p className="text-slate-500 text-sm">
+              Generates a Microsoft Word (.docx) file with a title page and one image per page, formatted for A4 paper.
+            </p>
+            <div className="mt-6 flex flex-col gap-2 text-xs text-slate-400 bg-slate-50 p-3 rounded-lg border border-slate-100">
+                <p className="flex justify-between"><span>Pages included:</span> <span className="font-semibold text-slate-600">{validImages.length}</span></p>
+                <p className="flex justify-between"><span>Format:</span> <span className="font-semibold text-slate-600">A4 Portrait</span></p>
             </div>
           </div>
         </div>
@@ -120,21 +182,27 @@ const JsonExportModal: React.FC<JsonExportModalProps> = ({ isOpen, onClose, imag
             onClick={onClose}
             className="px-4 py-2 text-slate-600 font-medium hover:bg-slate-50 rounded-lg transition-colors"
           >
-            Close
+            Cancel
           </button>
+          
           <button
-            onClick={handleCopy}
-            className="sm:hidden px-4 py-2 bg-indigo-600 text-white font-medium rounded-lg hover:bg-indigo-700 transition-colors flex items-center gap-2"
+            onClick={handleDownloadDocx}
+            disabled={isGeneratingDoc || validImages.length === 0}
+            className={`px-6 py-2 bg-indigo-600 text-white font-medium rounded-lg hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-500/20 flex items-center gap-2
+              ${(isGeneratingDoc || validImages.length === 0) ? 'opacity-50 cursor-not-allowed' : ''}
+            `}
           >
-            {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-            {copied ? 'Copied!' : 'Copy to Clipboard'}
-          </button>
-          <button
-             onClick={handleCopy}
-             className="hidden sm:flex px-4 py-2 bg-indigo-600 text-white font-medium rounded-lg hover:bg-indigo-700 transition-colors items-center gap-2 shadow-lg shadow-indigo-500/20"
-          >
-             {copied ? <Check className="w-4 h-4" /> : <Copy className="w-4 h-4" />}
-             {copied ? 'Copied!' : 'Copy to Clipboard'}
+            {isGeneratingDoc ? (
+              <>
+                <Loader2 className="w-4 h-4 animate-spin" />
+                Generating...
+              </>
+            ) : (
+              <>
+                <Download className="w-4 h-4" />
+                Download Book
+              </>
+            )}
           </button>
         </div>
       </div>

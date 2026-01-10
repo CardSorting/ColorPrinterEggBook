@@ -6,7 +6,7 @@ import JsonExportModal from './components/JsonExportModal';
 import JsonImportModal from './components/JsonImportModal';
 import { generateColoringPage } from './services/geminiService';
 import { GeneratedImage, ArtStyle } from './types';
-import { FileJson, Play, Pause, XCircle, Loader2 } from 'lucide-react';
+import { FileText, Play, Pause, XCircle, Loader2 } from 'lucide-react';
 
 const BATCH_DELAY_MS = 2500; // Increased delay for better buffer safety
 
@@ -239,8 +239,8 @@ const App: React.FC = () => {
                 onClick={() => setIsJsonModalOpen(true)}
                 className="flex items-center gap-2 px-4 py-2 bg-white border border-slate-200 rounded-lg text-slate-600 text-sm font-medium hover:bg-slate-50 hover:text-indigo-600 hover:border-indigo-200 transition-all shadow-sm"
               >
-                <FileJson className="w-4 h-4" />
-                Export Book Data
+                <FileText className="w-4 h-4" />
+                Export Book
               </button>
             </div>
             
@@ -265,7 +265,7 @@ const App: React.FC = () => {
         </div>
       </footer>
 
-      {/* JSON Export Modal */}
+      {/* Export Modal (Renamed visually to "Export Book") */}
       <JsonExportModal 
         isOpen={isJsonModalOpen} 
         onClose={() => setIsJsonModalOpen(false)} 

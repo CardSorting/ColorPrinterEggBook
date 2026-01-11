@@ -6,9 +6,9 @@ import JsonExportModal from './components/JsonExportModal';
 import JsonImportModal from './components/JsonImportModal';
 import { generateColoringPage } from './services/geminiService';
 import { GeneratedImage, ArtStyle } from './types';
-import { FileText, Play, Pause, XCircle, Loader2 } from 'lucide-react';
+import { FileText, Play, Pause, XCircle, Loader2, CheckCircle2 } from 'lucide-react';
 
-const BATCH_DELAY_MS = 2500; // Increased delay for better buffer safety
+const BATCH_DELAY_MS = 1000; // Reduced delay for snappier processing
 
 const App: React.FC = () => {
   const [images, setImages] = useState<GeneratedImage[]>([]);
@@ -21,9 +21,14 @@ const App: React.FC = () => {
   const [isQueuePaused, setIsQueuePaused] = useState(false);
   const isBatchProcessing = useRef(false);
 
-  // Stats for the queue
+  // Queue Stats
   const pendingCount = images.filter(img => img.status === 'pending').length;
-  const isProcessingBatch = pendingCount > 0 || images.some(img => img.status === 'generating');
+  const generatingCount = images.filter(img => img.status === 'generating').length;
+  const activeCount = pendingCount + generatingCount;
+  const isProcessingBatch = activeCount > 0;
+  
+  const [batchTotal, setBatchTotal] = useState(0);
+  const prevActiveCount = useRef(0);
 
   // Load from local storage on mount
   useEffect(() => {
@@ -41,6 +46,23 @@ const App: React.FC = () => {
   useEffect(() => {
     localStorage.setItem('colorcraft_images', JSON.stringify(images));
   }, [images]);
+
+  // Track Batch Progress
+  useEffect(() => {
+    const diff = activeCount - prevActiveCount.current;
+    
+    if (activeCount === 0) {
+      setBatchTotal(0);
+    } else {
+       if (diff > 0) {
+         // If we added items, increase the total to maintain relative progress or start new batch
+         setBatchTotal(prev => (prev === 0 ? activeCount : prev + diff));
+       }
+    }
+    prevActiveCount.current = activeCount;
+  }, [activeCount]);
+
+  const batchProgress = batchTotal > 0 ? Math.round(((batchTotal - activeCount) / batchTotal) * 100) : 0;
 
   // Robust Batch Processing Queue
   useEffect(() => {
@@ -67,7 +89,10 @@ const App: React.FC = () => {
         // We assume the user might want to see the "Generating" state for a moment,
         // and we need to space out API calls.
         if (isMounted) await new Promise(resolve => setTimeout(resolve, BATCH_DELAY_MS));
-        if (!isMounted) return;
+        if (!isMounted) {
+           isBatchProcessing.current = false;
+           return;
+        }
 
         // 5. Generate
         let styleToUse = ArtStyle.SIMPLE;
@@ -95,6 +120,8 @@ const App: React.FC = () => {
       } finally {
         // 7. Release Lock
         // We release the lock immediately. The state update (Success/Error) will trigger this effect again.
+        // Small delay to ensure state updates propagate before unlocking fully? 
+        // No, React state updates are batched, but we want to ensure the effect re-runs.
         isBatchProcessing.current = false;
       }
     };
@@ -165,28 +192,37 @@ const App: React.FC = () => {
 
       {/* Queue Control Bar (Sticky) */}
       {isProcessingBatch && (
-        <div className="bg-indigo-900 text-white sticky top-16 z-40 shadow-md animate-in slide-in-from-top-2">
-          <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between">
-             <div className="flex items-center gap-3">
+        <div className="bg-indigo-900 text-white sticky top-16 z-40 shadow-lg animate-in slide-in-from-top-2 overflow-hidden">
+          <div className="max-w-7xl mx-auto px-4 py-3 flex items-center justify-between relative z-10">
+             <div className="flex items-center gap-4">
                {isQueuePaused ? (
-                 <Pause className="w-5 h-5 text-amber-300" />
+                 <div className="p-2 bg-amber-500/20 rounded-lg">
+                   <Pause className="w-5 h-5 text-amber-300" />
+                 </div>
                ) : (
-                 <Loader2 className="w-5 h-5 animate-spin text-indigo-300" />
+                 <div className="p-2 bg-indigo-500/20 rounded-lg">
+                   <Loader2 className="w-5 h-5 animate-spin text-indigo-300" />
+                 </div>
                )}
                <div>
-                 <p className="text-sm font-semibold">
-                   {isQueuePaused ? "Batch Processing Paused" : "Processing Queue..."}
-                 </p>
-                 <p className="text-xs text-indigo-200">
-                   {pendingCount} item{pendingCount !== 1 ? 's' : ''} remaining
+                 <div className="flex items-center gap-2">
+                   <p className="text-sm font-bold text-white">
+                     {isQueuePaused ? "Batch Paused" : "Generating Pages..."}
+                   </p>
+                   <span className="text-xs bg-indigo-800 px-2 py-0.5 rounded-full text-indigo-200">
+                     {Math.max(0, batchTotal - activeCount)} / {batchTotal}
+                   </span>
+                 </div>
+                 <p className="text-xs text-indigo-300 mt-0.5">
+                   {pendingCount} pending · {generatingCount} generating
                  </p>
                </div>
              </div>
 
-             <div className="flex items-center gap-2">
+             <div className="flex items-center gap-3">
                <button 
                  onClick={() => setIsQueuePaused(!isQueuePaused)}
-                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-800 hover:bg-indigo-700 text-xs font-medium transition-colors"
+                 className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-800 hover:bg-indigo-700 text-xs font-medium transition-colors border border-indigo-700 hover:border-indigo-600"
                >
                  {isQueuePaused ? (
                    <> <Play className="w-3.5 h-3.5" /> Resume </>
@@ -196,11 +232,21 @@ const App: React.FC = () => {
                </button>
                <button 
                  onClick={handleClearQueue}
-                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-800 hover:bg-red-900/50 text-xs font-medium transition-colors text-indigo-100 hover:text-white"
+                 className="flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-indigo-800/50 hover:bg-red-900/80 text-xs font-medium transition-colors text-indigo-200 hover:text-white border border-indigo-700/50 hover:border-red-800"
                >
-                 <XCircle className="w-3.5 h-3.5" /> Clear Queue
+                 <XCircle className="w-3.5 h-3.5" /> 
+                 <span className="hidden sm:inline">Clear Queue</span>
+                 <span className="sm:hidden">Clear</span>
                </button>
              </div>
+          </div>
+          
+          {/* Progress Bar Background */}
+          <div className="absolute bottom-0 left-0 h-1 bg-indigo-950 w-full z-0">
+             <div 
+               className="h-full bg-gradient-to-r from-indigo-400 to-purple-400 transition-all duration-500 ease-out"
+               style={{ width: `${batchProgress}%` }}
+             />
           </div>
         </div>
       )}

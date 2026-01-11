@@ -37,7 +37,7 @@ const JsonImportModal: React.FC<JsonImportModalProps> = ({ isOpen, onClose, onIm
           id: p.id || crypto.randomUUID(),
           url: p.imageData || undefined,
           prompt: p.prompt || 'Imported Page',
-          style: p.style || 'Simple & Cartoonish (Kids)',
+          style: p.style || 'Simple',
           createdAt: p.createdTimestamp || Date.now(),
           status: isPending ? 'pending' : 'success'
         };
@@ -56,25 +56,61 @@ const JsonImportModal: React.FC<JsonImportModalProps> = ({ isOpen, onClose, onIm
   };
 
   const handleCopyTemplate = async () => {
+    // Generate a complete 30-page book flow
+    const themes = [
+      "Front Cover: Magical Forest Title Page with Vines",
+      "Page 1: A cute baby deer sleeping under a fern",
+      "Page 2: A wise old owl wearing reading glasses on a branch",
+      "Page 3: A friendly squirrel holding a giant acorn",
+      "Page 4: Detailed forest floor with mushrooms and snails",
+      "Page 5: A wooden bridge crossing a babbling brook",
+      "Page 6: Mandala pattern made of oak leaves and acorns",
+      "Page 7: A hidden fairy door in a tree trunk",
+      "Page 8: A family of rabbits having tea",
+      "Page 9: A detailed butterfly resting on a wildflower",
+      "Page 10: Mandala pattern of blooming flowers",
+      "Page 11: A bear cub climbing a tree",
+      "Page 12: A fox peeking out from a hollow log",
+      "Page 13: Detailed pinecone and needle arrangement",
+      "Page 14: A raccoon washing its hands in the stream",
+      "Page 15: Mandala pattern of sun rays and clouds",
+      "Page 16: A hedgehog rolling in autumn leaves",
+      "Page 17: A majestic stag standing on a hill",
+      "Page 18: Detailed tree bark texture with moss",
+      "Page 19: A woodpecker on a birch tree",
+      "Page 20: Mandala pattern of snowflakes (Winter is coming)",
+      "Page 21: A wolf howling at the moon",
+      "Page 22: A cozy log cabin in the woods",
+      "Page 23: Detailed spiderweb with morning dew drops",
+      "Page 24: A frog sitting on a lily pad",
+      "Page 25: Mandala pattern of stars and moon phases",
+      "Page 26: A mysterious path leading into the mist",
+      "Page 27: A unicorn grazing in a clearing (Fantasy twist)",
+      "Page 28: Detailed ancient stone ruins covered in ivy",
+      "Page 29: A dragon sleeping on a pile of leaves",
+      "Page 30: Back Cover: The End with a sleeping cat"
+    ];
+
+    const pages = themes.map((theme) => {
+      let style = "Simple";
+      const lower = theme.toLowerCase();
+      if (lower.includes("detailed") || lower.includes("texture") || lower.includes("ruins")) style = "Detailed";
+      else if (lower.includes("mandala") || lower.includes("pattern")) style = "Mandala";
+      else if (lower.includes("dragon") || lower.includes("unicorn") || lower.includes("magic")) style = "Anime";
+      
+      return {
+        prompt: theme,
+        style: style
+      };
+    });
+
     const template = {
       metadata: {
-        title: "My Batch Request",
-        tool: "ColorCraft AI"
+        title: "30-Page Forest Adventure Book",
+        description: "A complete generated coloring book flow.",
+        created: new Date().toISOString()
       },
-      pages: [
-        {
-          prompt: "A cute baby dragon sitting on a cloud",
-          style: "Simple"
-        },
-        {
-          prompt: "A detailed steampunk clock tower",
-          style: "Detailed"
-        },
-        {
-          prompt: "A geometric flower pattern",
-          style: "Mandala"
-        }
-      ]
+      pages: pages
     };
     
     try {
@@ -105,7 +141,7 @@ const JsonImportModal: React.FC<JsonImportModalProps> = ({ isOpen, onClose, onIm
             </div>
             <div>
               <h3 className="font-bold text-slate-800">Import / Batch Request</h3>
-              <p className="text-xs text-slate-500">Restore book or paste prompts for auto-generation</p>
+              <p className="text-xs text-slate-500">Paste a JSON file to auto-generate a full book.</p>
             </div>
           </div>
           <button 
@@ -119,13 +155,13 @@ const JsonImportModal: React.FC<JsonImportModalProps> = ({ isOpen, onClose, onIm
         {/* Body */}
         <div className="p-6 flex-grow overflow-hidden flex flex-col gap-4">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-50 border border-slate-200 rounded-lg p-3 text-sm">
-            <p className="text-slate-600">Paste your JSON request below.</p>
+            <p className="text-slate-600">Need a sample?</p>
             <button 
               onClick={handleCopyTemplate}
               className="flex items-center gap-2 text-indigo-600 hover:text-indigo-800 font-medium text-xs sm:text-sm px-2 py-1 rounded hover:bg-indigo-50 transition-colors"
             >
               {templateCopied ? <Check className="w-3.5 h-3.5" /> : <FileJson className="w-3.5 h-3.5" />}
-              {templateCopied ? "Template Copied!" : "Copy Request Template"}
+              {templateCopied ? "Template Copied!" : "Copy 30-Page Template"}
             </button>
           </div>
 

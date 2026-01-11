@@ -1,5 +1,5 @@
 import React from 'react';
-import { Palette, Sparkles, Upload } from 'lucide-react';
+import { Palette, Sparkles, PlusSquare } from 'lucide-react';
 
 interface HeaderProps {
   onImportClick: () => void;
@@ -25,9 +25,9 @@ const Header: React.FC<HeaderProps> = ({ onImportClick }) => {
             onClick={onImportClick}
             className="flex items-center gap-2 text-sm font-medium text-slate-600 hover:text-indigo-600 transition-colors px-3 py-1.5 rounded-lg hover:bg-slate-50 border border-transparent hover:border-slate-200"
           >
-            <Upload className="w-4 h-4" />
-            <span className="hidden sm:inline">Import JSON</span>
-            <span className="sm:hidden">Import</span>
+            <PlusSquare className="w-4 h-4" />
+            <span className="hidden sm:inline">Batch Create</span>
+            <span className="sm:hidden">Batch</span>
           </button>
           <div className="hidden md:flex items-center gap-2 text-sm text-slate-600 font-medium border-l border-slate-200 pl-4">
             <Sparkles className="w-4 h-4 text-indigo-500" />

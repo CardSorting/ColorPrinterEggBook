@@ -56,19 +56,40 @@ const PromptInput: React.FC<PromptInputProps> = ({ onGenerate, isGenerating, lat
   const [style, setStyle] = useState<ArtStyle>(ArtStyle.SIMPLE);
   const [lastProcessedImageId, setLastProcessedImageId] = useState<string | undefined>(latestImage?.id);
 
-  // Effect to handle transition to Success step when generation completes
+  // Smart transition logic for Success Step
   useEffect(() => {
-    if (!isGenerating && latestImage?.id && latestImage.id !== lastProcessedImageId) {
-      setLastProcessedImageId(latestImage.id);
-      setStep(4); // Move to Success/Result step
+    // 1. Handle deletion or empty state
+    if (!latestImage) {
+      if (step === 4) setStep(1); // Reset to start if the viewed image is deleted
+      return;
     }
-  }, [isGenerating, latestImage, lastProcessedImageId]);
 
-  // Handle errors by going back to review step
+    // 2. State Consistency: If we are on the result step, but the latest image 
+    // effectively switched to a 'pending' one (e.g. via batch import or deletion of top item),
+    // we must exit the result step to avoid showing a broken image.
+    if (step === 4 && latestImage.status !== 'success') {
+      setStep(1);
+      return;
+    }
+
+    // 3. Auto-advance: Only jump to Success step if:
+    //    - We are not currently in the middle of a manual generation (loading handled by button)
+    //    - It's a new image ID we haven't shown yet
+    //    - AND the image is actually ready (status is success)
+    if (
+      !isGenerating && 
+      latestImage.id !== lastProcessedImageId && 
+      latestImage.status === 'success'
+    ) {
+      setLastProcessedImageId(latestImage.id);
+      setStep(4);
+    }
+  }, [isGenerating, latestImage, lastProcessedImageId, step]);
+
+  // Handle errors by showing them in the UI
   useEffect(() => {
     if (error && step === 3) {
-      // Stay on step 3 but show error, or maybe go back to 1? 
-      // Current design shows error in the step content.
+      // Logic to handle error display is embedded in renderStep3
     }
   }, [error, step]);
 
@@ -93,7 +114,7 @@ const PromptInput: React.FC<PromptInputProps> = ({ onGenerate, isGenerating, lat
   };
 
   const handleDownload = () => {
-    if (!latestImage) return;
+    if (!latestImage || !latestImage.url) return;
     const link = document.createElement('a');
     link.href = latestImage.url;
     link.download = `colorcraft-${latestImage.id}.png`;
@@ -103,7 +124,7 @@ const PromptInput: React.FC<PromptInputProps> = ({ onGenerate, isGenerating, lat
   };
 
   const handlePrint = () => {
-    if (!latestImage) return;
+    if (!latestImage || !latestImage.url) return;
     const printWindow = window.open('', '_blank');
     if (printWindow) {
       printWindow.document.write(`
@@ -239,7 +260,7 @@ const PromptInput: React.FC<PromptInputProps> = ({ onGenerate, isGenerating, lat
         <p className="text-slate-500">Here is your custom coloring page.</p>
       </div>
 
-      {latestImage && (
+      {latestImage && latestImage.url && (
         <div className="relative group rounded-xl overflow-hidden border-2 border-slate-100 shadow-xl max-w-sm mx-auto bg-white">
           <div className="aspect-[3/4] w-full relative">
             <img 

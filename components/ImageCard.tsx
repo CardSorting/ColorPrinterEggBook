@@ -122,28 +122,35 @@ const ImageCard: React.FC<ImageCardProps> = ({ image, onDelete }) => {
             className="w-full h-full object-contain p-4 group-hover:scale-[1.02] transition-transform duration-500" 
           />
         ) : (
-          <div className="w-full h-full flex items-center justify-center text-slate-400">No Image</div>
+          <div className="w-full h-full flex items-center justify-center text-slate-400">
+             <div className="text-center">
+               <AlertCircle className="w-8 h-8 mx-auto mb-2 opacity-50" />
+               <span className="text-xs">Image Missing</span>
+             </div>
+          </div>
         )}
         
         {/* Hover Overlay Actions */}
-        <div className="absolute inset-0 bg-black/0 group-hover:bg-black/5 transition-colors duration-300 flex items-end justify-center pb-6 opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto">
-           <div className="flex gap-2 scale-90 group-hover:scale-100 transition-all duration-300">
-             <button 
-               onClick={handlePrint}
-               className="bg-white p-3 rounded-full text-slate-700 shadow-lg hover:text-indigo-600 hover:scale-110 transition-all"
-               title="Print"
-             >
-               <Printer className="w-5 h-5" />
-             </button>
-             <button 
-               onClick={handleDownload}
-               className="bg-indigo-600 p-3 rounded-full text-white shadow-lg shadow-indigo-500/30 hover:bg-indigo-700 hover:scale-110 transition-all"
-               title="Download"
-             >
-               <Download className="w-5 h-5" />
-             </button>
-           </div>
-        </div>
+        {image.url && (
+          <div className="absolute inset-0 bg-black/0 group-hover:bg-black/5 transition-colors duration-300 flex items-end justify-center pb-6 opacity-0 group-hover:opacity-100 pointer-events-none group-hover:pointer-events-auto">
+            <div className="flex gap-2 scale-90 group-hover:scale-100 transition-all duration-300">
+              <button 
+                onClick={handlePrint}
+                className="bg-white p-3 rounded-full text-slate-700 shadow-lg hover:text-indigo-600 hover:scale-110 transition-all"
+                title="Print"
+              >
+                <Printer className="w-5 h-5" />
+              </button>
+              <button 
+                onClick={handleDownload}
+                className="bg-indigo-600 p-3 rounded-full text-white shadow-lg shadow-indigo-500/30 hover:bg-indigo-700 hover:scale-110 transition-all"
+                title="Download"
+              >
+                <Download className="w-5 h-5" />
+              </button>
+            </div>
+          </div>
+        )}
       </div>
 
       <div className="p-4 border-t border-slate-100">

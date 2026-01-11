@@ -17,39 +17,110 @@ const JsonImportModal: React.FC<JsonImportModalProps> = ({ isOpen, onClose, onIm
 
   const handleImport = () => {
     setError(null);
-    if (!jsonInput.trim()) {
+    const rawInput = jsonInput.trim();
+    
+    if (!rawInput) {
        setError("Please paste the JSON content.");
        return;
     }
 
     try {
-      const parsed = JSON.parse(jsonInput);
+      let parsed: any;
       
-      // Basic validation
-      if (!parsed.pages || !Array.isArray(parsed.pages)) {
-        throw new Error("Invalid JSON format. Missing 'pages' array.");
+      // 1. JSON Syntax Check
+      try {
+        parsed = JSON.parse(rawInput);
+      } catch (e) {
+        throw new Error("Invalid JSON syntax. Please check for missing brackets, quotes, or commas.");
+      }
+      
+      // 2. Structure Normalization (Support { pages: [] } OR [])
+      let pagesList: any[] = [];
+      
+      if (Array.isArray(parsed)) {
+          pagesList = parsed;
+      } else if (parsed && typeof parsed === 'object') {
+          if (Array.isArray(parsed.pages)) {
+              pagesList = parsed.pages;
+          } else {
+              throw new Error("JSON object must contain a 'pages' array.");
+          }
+      } else {
+          throw new Error("Invalid format. Root must be an array or an object with a 'pages' property.");
       }
 
-      const importedImages: GeneratedImage[] = parsed.pages.map((p: any) => {
-        const isPending = !p.imageData;
-        
-        return {
-          id: p.id || crypto.randomUUID(),
-          url: p.imageData || undefined,
-          prompt: p.prompt || 'Imported Page',
-          style: p.style || 'Simple',
-          createdAt: p.createdTimestamp || Date.now(),
-          status: isPending ? 'pending' : 'success'
-        };
-      });
-
-      if (importedImages.length === 0) {
-        throw new Error("No valid pages found in the JSON input.");
+      if (pagesList.length === 0) {
+        throw new Error("The import list is empty.");
       }
 
-      onImport(importedImages);
-      setJsonInput(''); // Clear on success
+      if (pagesList.length > 50) {
+          throw new Error(`Too many items. Limit is 50 pages per import (You have ${pagesList.length}).`);
+      }
+
+      // 3. Item Validation & Sanitization
+      const validImages: GeneratedImage[] = [];
+      let skippedCount = 0;
+
+      for (const item of pagesList) {
+          if (!item || typeof item !== 'object') {
+              skippedCount++;
+              continue;
+          }
+
+          // Validate Prompt (Allow 'prompt', 'theme', or 'description' keys)
+          let prompt = item.prompt;
+          if (typeof prompt !== 'string' || !prompt.trim()) {
+              if (item.theme && typeof item.theme === 'string') prompt = item.theme;
+              else if (item.description && typeof item.description === 'string') prompt = item.description;
+              else {
+                  skippedCount++;
+                  continue; 
+              }
+          }
+          
+          prompt = prompt.trim();
+
+          // Validate Style Normalization
+          let style = 'Simple';
+          if (item.style && typeof item.style === 'string') {
+              const s = item.style.trim().toLowerCase();
+              if (s.includes('detailed') || s.includes('realistic') || s.includes('complex')) style = 'Detailed';
+              else if (s.includes('mandala') || s.includes('pattern') || s.includes('geometric')) style = 'Mandala';
+              else if (s.includes('anime') || s.includes('manga') || s.includes('cartoon')) style = 'Anime';
+              else style = 'Simple';
+          }
+
+          // Validate ID or Generate
+          const id = (item.id && typeof item.id === 'string') ? item.id : crypto.randomUUID();
+          
+          // Validate Image Data (if resuming export)
+          const imageData = (item.imageData && typeof item.imageData === 'string' && item.imageData.startsWith('data:image')) 
+              ? item.imageData 
+              : undefined;
+
+          // Validate Timestamp
+          const created = (typeof item.createdTimestamp === 'number') ? item.createdTimestamp : Date.now();
+
+          const isPending = !imageData;
+
+          validImages.push({
+              id,
+              url: imageData,
+              prompt,
+              style,
+              createdAt: created,
+              status: isPending ? 'pending' : 'success'
+          });
+      }
+
+      if (validImages.length === 0) {
+        throw new Error("No valid pages found. Each item must have a 'prompt' text.");
+      }
+
+      onImport(validImages);
+      setJsonInput(''); 
       onClose();
+      
     } catch (err: any) {
       setError(err.message || "Failed to parse JSON. Please check the format.");
     }
@@ -141,7 +212,7 @@ const JsonImportModal: React.FC<JsonImportModalProps> = ({ isOpen, onClose, onIm
             </div>
             <div>
               <h3 className="font-bold text-slate-800">Import / Batch Request</h3>
-              <p className="text-xs text-slate-500">Paste a JSON file to auto-generate a full book.</p>
+              <p className="text-xs text-slate-500">Paste a JSON list or object to auto-generate a full book.</p>
             </div>
           </div>
           <button 
@@ -169,7 +240,7 @@ const JsonImportModal: React.FC<JsonImportModalProps> = ({ isOpen, onClose, onIm
             <textarea
               value={jsonInput}
               onChange={(e) => setJsonInput(e.target.value)}
-              placeholder='Paste JSON here...'
+              placeholder='Paste JSON here... (e.g., { "pages": [{ "prompt": "Cat" }] } or just [{ "prompt": "Cat" }])'
               className="w-full h-full p-4 font-mono text-xs text-slate-600 resize-none outline-none bg-transparent placeholder:text-slate-400"
               spellCheck={false}
             />

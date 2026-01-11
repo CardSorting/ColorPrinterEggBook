@@ -1,14 +1,15 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect } from 'react';
 import Header from './components/Header';
 import PromptInput from './components/PromptInput';
 import ImageCard from './components/ImageCard';
 import JsonExportModal from './components/JsonExportModal';
 import JsonImportModal from './components/JsonImportModal';
 import { generateColoringPage } from './services/geminiService';
+import { useBatchProcessor } from './hooks/useBatchProcessor';
 import { GeneratedImage, ArtStyle } from './types';
-import { FileText, Play, Pause, XCircle, Loader2, CheckCircle2 } from 'lucide-react';
+import { FileText, Play, Pause, XCircle, Loader2 } from 'lucide-react';
 
-const BATCH_DELAY_MS = 1000; // Reduced delay for snappier processing
+const BATCH_DELAY_MS = 1000;
 
 const App: React.FC = () => {
   const [images, setImages] = useState<GeneratedImage[]>([]);
@@ -19,16 +20,21 @@ const App: React.FC = () => {
   
   // Queue Control
   const [isQueuePaused, setIsQueuePaused] = useState(false);
-  const isBatchProcessing = useRef(false);
 
-  // Queue Stats
-  const pendingCount = images.filter(img => img.status === 'pending').length;
-  const generatingCount = images.filter(img => img.status === 'generating').length;
-  const activeCount = pendingCount + generatingCount;
-  const isProcessingBatch = activeCount > 0;
-  
-  const [batchTotal, setBatchTotal] = useState(0);
-  const prevActiveCount = useRef(0);
+  // Use Custom Hook for Batch Processing
+  const {
+    batchTotal,
+    batchProgress,
+    pendingCount,
+    generatingCount,
+    activeCount,
+    isProcessingBatch
+  } = useBatchProcessor({
+    images,
+    setImages,
+    isQueuePaused,
+    batchDelayMs: BATCH_DELAY_MS
+  });
 
   // Load from local storage on mount
   useEffect(() => {
@@ -46,92 +52,6 @@ const App: React.FC = () => {
   useEffect(() => {
     localStorage.setItem('colorcraft_images', JSON.stringify(images));
   }, [images]);
-
-  // Track Batch Progress
-  useEffect(() => {
-    const diff = activeCount - prevActiveCount.current;
-    
-    if (activeCount === 0) {
-      setBatchTotal(0);
-    } else {
-       if (diff > 0) {
-         // If we added items, increase the total to maintain relative progress or start new batch
-         setBatchTotal(prev => (prev === 0 ? activeCount : prev + diff));
-       }
-    }
-    prevActiveCount.current = activeCount;
-  }, [activeCount]);
-
-  const batchProgress = batchTotal > 0 ? Math.round(((batchTotal - activeCount) / batchTotal) * 100) : 0;
-
-  // Robust Batch Processing Queue
-  useEffect(() => {
-    let isMounted = true;
-
-    const processQueue = async () => {
-      // 1. Safety Checks
-      if (isBatchProcessing.current || isQueuePaused) return;
-
-      const pendingIndex = images.findIndex(img => img.status === 'pending');
-      if (pendingIndex === -1) return; // Nothing to do
-
-      // 2. Lock
-      isBatchProcessing.current = true;
-      const itemToProcess = images[pendingIndex];
-
-      // 3. Mark as Generating
-      setImages(prev => prev.map((img, idx) => 
-        idx === pendingIndex ? { ...img, status: 'generating' } : img
-      ));
-
-      try {
-        // 4. Buffer Delay
-        // We assume the user might want to see the "Generating" state for a moment,
-        // and we need to space out API calls.
-        if (isMounted) await new Promise(resolve => setTimeout(resolve, BATCH_DELAY_MS));
-        if (!isMounted) {
-           isBatchProcessing.current = false;
-           return;
-        }
-
-        // 5. Generate
-        let styleToUse = ArtStyle.SIMPLE;
-        const normalizedStyle = itemToProcess.style.toLowerCase();
-        
-        if (normalizedStyle.includes('detailed') || normalizedStyle.includes('realistic')) styleToUse = ArtStyle.DETAILED;
-        else if (normalizedStyle.includes('mandala')) styleToUse = ArtStyle.MANDALA;
-        else if (normalizedStyle.includes('anime')) styleToUse = ArtStyle.ANIME;
-        
-        const url = await generateColoringPage(itemToProcess.prompt, styleToUse);
-
-        // 6. Success Update
-        if (isMounted) {
-          setImages(prev => prev.map(img => 
-            img.id === itemToProcess.id ? { ...img, url, status: 'success' } : img
-          ));
-        }
-      } catch (err: any) {
-        console.error("Batch processing error", err);
-        if (isMounted) {
-          setImages(prev => prev.map(img => 
-            img.id === itemToProcess.id ? { ...img, status: 'error', errorMessage: err.message } : img
-          ));
-        }
-      } finally {
-        // 7. Release Lock
-        // We release the lock immediately. The state update (Success/Error) will trigger this effect again.
-        // Small delay to ensure state updates propagate before unlocking fully? 
-        // No, React state updates are batched, but we want to ensure the effect re-runs.
-        isBatchProcessing.current = false;
-      }
-    };
-
-    processQueue();
-
-    return () => {
-      isMounted = false;
-    };
-  }, [images, isQueuePaused]); // Re-run when images change or pause state toggles
 
   const handleGenerate = async (theme: string, style: ArtStyle) => {
     setIsGenerating(true);

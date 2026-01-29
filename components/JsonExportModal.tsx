@@ -78,25 +78,13 @@ const JsonExportModal: React.FC<JsonExportModalProps> = ({ isOpen, onClose, imag
                 new ImageRun({
                   data: buffer,
                   transformation: {
-                    width: 500, // Approx width of A4 minus margins
-                    height: 600, // Maintain aspect ratio roughly
+                    width: 715, // Increased width to fill page (approx 7.5 inches)
+                    height: 953, // Maintain 3:4 aspect ratio
                   },
                 }),
               ],
               alignment: AlignmentType.CENTER,
-              spacing: { before: 400, after: 400 },
-            }),
-            new Paragraph({
-              children: [
-                new TextRun({
-                  text: img.prompt,
-                  size: 20,
-                  color: "999999",
-                  italics: true,
-                  font: "Arial"
-                })
-              ],
-              alignment: AlignmentType.CENTER,
+              spacing: { before: 0, after: 0 },
             }),
             new Paragraph({
               children: [new PageBreak()],
@@ -108,7 +96,16 @@ const JsonExportModal: React.FC<JsonExportModalProps> = ({ isOpen, onClose, imag
       const doc = new Document({
         sections: [
           {
-            properties: {},
+            properties: {
+                page: {
+                    margin: {
+                        top: 720, // 0.5 inch (Twips)
+                        right: 720,
+                        bottom: 720,
+                        left: 720,
+                    }
+                }
+            },
             children: children,
           },
         ],
@@ -167,11 +164,11 @@ const JsonExportModal: React.FC<JsonExportModalProps> = ({ isOpen, onClose, imag
           <div className="max-w-sm">
             <h4 className="text-lg font-semibold text-slate-800 mb-2">Printable Word Document</h4>
             <p className="text-slate-500 text-sm">
-              Generates a Microsoft Word (.docx) file with a title page and one image per page, formatted for A4 paper.
+              Generates a Microsoft Word (.docx) file with a title page and one large image per page, formatted for A4 paper.
             </p>
             <div className="mt-6 flex flex-col gap-2 text-xs text-slate-400 bg-slate-50 p-3 rounded-lg border border-slate-100">
                 <p className="flex justify-between"><span>Pages included:</span> <span className="font-semibold text-slate-600">{validImages.length}</span></p>
-                <p className="flex justify-between"><span>Format:</span> <span className="font-semibold text-slate-600">A4 Portrait</span></p>
+                <p className="flex justify-between"><span>Format:</span> <span className="font-semibold text-slate-600">A4 Portrait (Full Page)</span></p>
             </div>
           </div>
         </div>
